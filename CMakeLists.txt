@@ -228,6 +228,11 @@ set_target_properties(quant_sim PROPERTIES OUTPUT_NAME main)
 add_executable(test_parser tests/test_parser.cpp)
 target_link_libraries(test_parser PRIVATE quant)
 
+add_executable(test_portfolio tests/test_portfolio.cpp)
+target_link_libraries(test_portfolio PRIVATE quant)
+target_compile_options(test_portfolio PRIVATE -Wall -Wextra -Wpedantic)
+add_test(NAME portfolio COMMAND test_portfolio)
+
 add_executable(test_market_dataset tests/test_market_dataset.cpp)
 target_link_libraries(test_market_dataset PRIVATE quant)
 target_compile_options(test_market_dataset PRIVATE -Wall -Wextra -Wpedantic)
