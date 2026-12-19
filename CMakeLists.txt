@@ -177,6 +177,7 @@ add_library(quant STATIC
     src/engine/portfolio.cpp
     src/math/metrics.cpp
     src/math/monte_carlo.cpp
+    src/math/return_statistics.cpp
     src/math/statistics.cpp
     src/strategies/buy_and_hold.cpp
     src/strategies/factory.cpp
