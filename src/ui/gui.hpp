@@ -1,87 +1,131 @@
 #pragma once
 
-#include <string>
+#include "analysis_session.hpp"
 
-// Forward declaration rather than #include <GLFW/glfw3.h>: this header is
-// included by main.cpp, and keeping GLFW out of it means the entry point does
-// not drag in the whole windowing API just to name the class.
+#include <cstdint>
+#include <string>
+#include <vector>
+
 struct GLFWwindow;
+struct ImFont;
 
 namespace quant::ui {
 
-/// Window and startup settings. Plain data, so it is copyable and can be
-/// defaulted as a whole.
 struct GuiConfig {
     std::string title{"QuantSimulator"};
-    std::string data_path{"data/aapl_us_d.csv"};
-    std::string strategy{"sma"};
-    int width{1280};
-    int height{720};
+    std::string data_dir{"data"};
+    int width{1500};
+    int height{900};
 };
 
-/// Owns the GLFW window, the ImGui context and the ImPlot context.
-///
-/// Non-copyable, and the destructor tears everything down in reverse order of
-/// construction. That is the same RAII argument CsvParser makes about
-/// std::ifstream, one level up: there is no cleanup() to forget to call, and
-/// the contexts are released however run() exits -- normally, or by exception.
-///
-/// This is the GUI *shell*. It opens a window, lays out the panels and holds
-/// the widget state, but deliberately contains no analytics: the panels call
-/// into the engine only at the points marked TODO, so the window builds and
-/// runs before any of the project's function bodies are written.
+// Owns the GLFW window and the ImGui/ImPlot contexts (RAII), and draws the
+// analysis held by an AnalysisSession. All computation happens in button
+// handlers; the frame loop only reads cached results.
 class GuiApp {
 public:
-    /// Throws std::runtime_error if GLFW, the window or the GL contexts cannot
-    /// be created.
     explicit GuiApp(const GuiConfig& config);
-
     ~GuiApp();
 
     GuiApp(const GuiApp&) = delete;
     GuiApp& operator=(const GuiApp&) = delete;
 
-    /// Runs the frame loop until the window is closed.
-    /// Returns 0 on a normal exit.
     int run();
 
+    // Renders `frames` frames and saves the last one as a PPM image.
+    // Used to produce screenshots without user interaction.
+    int run_and_capture(int frames, const std::string& ppm_path, int tab);
+
 private:
+    struct CatalogEntry {
+        const char* symbol;
+        const char* file;
+        const char* name;
+        bool selected;
+    };
+
+    enum Tab { kTabOverview = 0, kTabFrontier = 1, kTabMonteCarlo = 2 };
+
+    void apply_theme();
+    void load_fonts();
+    void render_frame();
+
     void draw_frame();
     void draw_menu_bar();
-    void draw_controls_panel();
-    void draw_plot_panel();
+    void draw_header();
+    void draw_sidebar();
+    void draw_data_section();
+    void draw_allocation_section();
+    void draw_simulation_section();
+    void draw_kpi_row();
+    void draw_overview_tab();
+    void draw_frontier_tab();
+    void draw_monte_carlo_tab();
     void draw_status_bar();
+    void draw_about_popup();
 
-    /// Releases everything that was created, in reverse order. Idempotent,
-    /// because the constructor calls it on its own failure paths -- where the
-    /// destructor will never run, since the object never finished being built.
+    // Actions: the only places that call into the analysis engine.
+    void action_load();
+    void action_compute_frontier();
+    void action_simulate();
+    void action_equal_weight();
+    void action_use_selected_point();
+
+    // Cache rebuilders, run after an action changes the session.
+    void rebuild_data_cache();
+    void rebuild_frontier_cache();
+    void rebuild_simulation_cache();
+    void update_custom_allocation();
+
+    std::vector<double> normalised_weights() const;
+    void set_sliders_from(const std::vector<double>& weights);
+    void set_status(const std::string& message, bool error);
+
     void shutdown() noexcept;
 
     GuiConfig config_;
     GLFWwindow* window_{nullptr};
-
-    // Contexts are tracked separately from window_ so the destructor can tear
-    // down exactly what was created, even if construction threw part-way.
     bool imgui_context_{false};
     bool implot_context_{false};
     bool imgui_glfw_{false};
     bool imgui_opengl_{false};
+    ImFont* font_regular_{nullptr};
+    ImFont* font_bold_{nullptr};
 
-    // ---- Widget state -----------------------------------------------------
-    // Held here rather than in the widgets because ImGui is immediate mode:
-    // the widgets are redrawn every frame and store nothing themselves.
-    std::string data_path_;
-    int strategy_index_{0};
-    double initial_cash_{100'000.0};
-    double commission_{0.001};
-    int order_size_{100};
-    std::string status_{"ready"};
+    quant::AnalysisSession session_;
+
+    std::vector<CatalogEntry> catalog_;
+
+    int frontier_points_{40};
+    int selected_point_{0};
+
+    std::vector<float> slider_values_;
+    bool custom_valid_{false};
+    double custom_return_{0.0};
+    double custom_volatility_{0.0};
+
+    double initial_investment_{10'000.0};
+    int horizon_days_{252};
+    int n_paths_{1000};
+    int seed_{42};
+    int model_index_{0};
+
+    // Plot caches, in percent where they are shown in percent.
+    std::vector<double> asset_vol_pct_;
+    std::vector<double> asset_ret_pct_;
+    std::vector<std::vector<double>> growth_series_;
+    std::vector<double> growth_x_;
+    std::vector<double> frontier_vol_pct_;
+    std::vector<double> frontier_ret_pct_;
+    std::vector<double> path_x_;
+    std::vector<double> terminal_values_;
+    double sim_initial_{0.0};
+    std::vector<double> sim_weights_;
+
+    std::string status_{"Ready"};
+    bool status_error_{false};
     bool show_about_{false};
-
-    // File > Quit sets this. Separate from glfwWindowShouldClose because that
-    // only becomes true when the window manager closes the window, and the
-    // menu has to be able to end the loop without one.
     bool quit_requested_{false};
+    int requested_tab_{-1};
 };
 
 }  // namespace quant::ui

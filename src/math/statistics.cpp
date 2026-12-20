@@ -1,1 +1,0 @@
-// Mean, standard deviation, covariance.
